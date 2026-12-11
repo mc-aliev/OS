@@ -1,6 +1,4 @@
 #include <stdio.h>
-#include <termios.h>
-#include <unistd.h>
 
 int main(int argc, char *argv[])
 {
@@ -9,48 +7,23 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    struct termios saved;
-    if (tcgetattr(STDIN_FILENO, &saved) == -1) {
-        perror("Терминал");
-        return 1;
-    }
-
-    struct termios mode = saved;
-    mode.c_lflag &= ~ICANON;
-    mode.c_cc[VMIN] = 1;
-    mode.c_cc[VTIME] = 0;
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &mode) == -1) {
-        perror("Терминал");
-        return 1;
-    }
-
-    int error = 0;
     FILE *out = fopen(argv[1], "w");
     if (out == NULL) {
         perror(argv[1]);
-        error = 1;
-    } else {
-        int c;
-        while ((c = fgetc(stdin)) != EOF && c != 6) {
-            if (fputc(c, out) == EOF) {
-                error = 1;
-                break;
-            }
-        }
-
-        if (ferror(stdin))
-            error = 1;
-        if (fclose(out) == EOF)
-            error = 1;
-        if (error)
-            fprintf(stderr, "Ошибка чтения, записи или закрытия файла\n");
-    }
-
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &saved) == -1) {
-        perror("Восстановление терминала");
         return 1;
     }
 
+    int c;
+    while ((c = fgetc(stdin)) != EOF) {
+        if (fputc(c, out) == EOF)
+            break;
+    }
+
+    int error = c != EOF || ferror(stdin);
+    if (fclose(out) == EOF)
+        error = 1;
+    if (error)
+        fprintf(stderr, "Ошибка чтения, записи или закрытия файла\n");
+
     return error;
 }
-
