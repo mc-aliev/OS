@@ -1,0 +1,82 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <termios.h>
+#include <unistd.h>
+
+int main(int argc, char *argv[])
+{
+    if (argc != 3) {
+        fprintf(stderr, "Запуск: ./3 имя_файла N\n");
+        return 1;
+    }
+
+    char *end;
+    errno = 0;
+    long n = strtol(argv[2], &end, 10);
+    if (errno || end == argv[2] || *end != '\0' || n < 0) {
+        fprintf(stderr, "N должно быть целым числом от 0\n");
+        return 1;
+    }
+
+    struct termios saved;
+    if (n > 0) {
+        if (tcgetattr(STDIN_FILENO, &saved) == -1) {
+            perror("Терминал");
+            return 1;
+        }
+
+        struct termios mode = saved;
+        mode.c_lflag &= ~(ICANON | ECHO);
+        mode.c_cc[VMIN] = 1;
+        mode.c_cc[VTIME] = 0;
+        if (tcsetattr(STDIN_FILENO, TCSANOW, &mode) == -1) {
+            perror("Терминал");
+            return 1;
+        }
+    }
+
+    int error = 0;
+    FILE *in = fopen(argv[1], "r");
+    if (in == NULL) {
+        perror(argv[1]);
+        error = 1;
+    } else {
+        long lines = 0;
+        int c;
+
+        while ((c = fgetc(in)) != EOF) {
+            if (n > 0 && lines == n) {
+                fprintf(stderr, "Нажми клавишу\n");
+                if (fgetc(stdin) == EOF) {
+                    error = 1;
+                    break;
+                }
+                lines = 0;
+            }
+
+            if (fputc(c, stdout) == EOF) {
+                error = 1;
+                break;
+            }
+            if (n > 0 && c == '\n')
+                lines++;
+        }
+
+        if (ferror(in))
+            error = 1;
+        if (fclose(in) == EOF)
+            error = 1;
+        if (fflush(stdout) == EOF)
+            error = 1;
+        if (error)
+            fprintf(stderr, "Ошибка чтения, вывода или закрытия файла\n");
+    }
+
+    if (n > 0 && tcsetattr(STDIN_FILENO, TCSANOW, &saved) == -1) {
+        perror("Восстановление терминала");
+        return 1;
+    }
+
+    return error;
+}
