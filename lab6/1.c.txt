@@ -1,0 +1,40 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <sys/time.h>
+#include <time.h>
+
+int main()
+{
+    pid_t pid = fork();
+
+    if (pid > 0)
+        pid = fork();
+
+    if (pid == -1) {
+        perror("fork");
+        return 1;
+    }
+
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    struct tm *t = localtime(&tv.tv_sec);
+
+    printf("PID=%d PPID=%d %02d:%02d:%02d:%03ld\n",
+           getpid(), getppid(),
+           t->tm_hour, t->tm_min, t->tm_sec,
+           tv.tv_usec / 1000);
+
+    if (pid == 0) {
+        sleep(3);
+        return 0;
+    }
+
+    system("ps -x");
+
+    wait(NULL);
+    wait(NULL);
+
+    return 0;
+}
